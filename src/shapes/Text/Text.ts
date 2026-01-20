@@ -502,6 +502,8 @@ export class FabricText<
       line,
       charBound,
       spaces;
+    let charCount = 0,
+      index = 0;
     for (let i = 0, len = this._textLines.length; i < len; i++) {
       if (
         this.textAlign !== JUSTIFY &&
@@ -509,13 +511,24 @@ export class FabricText<
       ) {
         continue;
       }
+      charCount += this._textLines[i].length;
+      if (
+        this.textAlign === JUSTIFY &&
+        (i === len - 1 || this.isParagraphEnd(charCount, index))
+      ) {
+        charCount = 0;
+        index++;
+        continue;
+      }
       accumulatedSpace = 0;
       line = this._textLines[i];
       currentLineWidth = this.getLineWidth(i);
-      if (
-        currentLineWidth < this.width &&
-        (spaces = this.textLines[i].match(this._reSpacesAndTabs))
-      ) {
+
+      if (currentLineWidth >= this.width) {
+        continue;
+      }
+
+      if ((spaces = this.textLines[i].match(this._reSpacesAndTabs))) {
         numberOfSpaces = spaces.length;
         diffSpace = (this.width - currentLineWidth) / numberOfSpaces;
         for (let j = 0; j <= line.length; j++) {
@@ -529,8 +542,36 @@ export class FabricText<
             charBound.left += accumulatedSpace;
           }
         }
+      } else {
+        const numberOfGaps = line.length - 1;
+        if (numberOfGaps > 0) {
+          diffSpace = (this.width - currentLineWidth) / numberOfGaps;
+          for (let j = 0; j <= line.length; j++) {
+            charBound = this.__charBounds[i][j];
+            if (j < line.length - 1) {
+              charBound.kernedWidth += diffSpace;
+              charBound.width += diffSpace;
+              charBound.left += accumulatedSpace;
+              accumulatedSpace += diffSpace;
+            } else {
+              charBound.left += accumulatedSpace;
+            }
+          }
+        } else {
+          charBound && (charBound.left += accumulatedSpace);
+        }
       }
     }
+  }
+
+  /**
+   * Is this the end of the paragraph
+   */
+  isParagraphEnd(lineCount: number, index: number) {
+    if (lineCount === this._unwrappedTextLines[index].length) {
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -1197,9 +1238,7 @@ export class FabricText<
         boxWidth += charBox.kernedWidth;
       }
       if (isJustify && !timeToRender) {
-        if (this._reSpaceAndTab.test(line[i])) {
-          timeToRender = true;
-        }
+        timeToRender = true;
       }
       if (!timeToRender) {
         // if we have charSpacing, we render char by char
